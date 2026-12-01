@@ -777,6 +777,13 @@ def run(location: str, branch: str, archive: str, work: Path, requested: list[st
                         done[study] = future.result()
                     except Exception as error:  # noqa: BLE001 -- reported below with the others
                         failed[study] = f"{type(error).__name__}: {error}"
+                        say(f"FAILED {study}: {failed[study]}")
+                if failed:
+                    # One failed study means nothing beyond the root is committed,
+                    # so the studies not yet started are not worth reading.
+                    for future in pending:
+                        future.cancel()
+                    pending = {future for future in pending if not future.cancelled()}
                 say(f"{len(done)} studies written, {len(failed)} failed, {len(pending)} running or waiting")
     for study, why in sorted(failed.items()):
         say(f"FAILED {study}: {why}")
