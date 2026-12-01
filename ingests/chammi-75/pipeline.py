@@ -42,9 +42,10 @@ GUIDANCE_ZIP = "CHAMMI-75_guidance.zip"
 PNG_HEADER_BYTES = 33
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 #: Header reads in flight at once, per study. The archive's S3 bucket answered
-#: 7,577 header reads a second at 1,024 in flight from one VM in us-west-2;
-#: several studies run at once, so each takes a share of that.
-HEADER_CONCURRENCY = 256
+#: 7,577 header reads a second at 1,024 in flight from one VM in us-west-2.
+#: Eight studies run at once, so each takes an eighth of that: at 256 each,
+#: S3 answered 503 SlowDown within four minutes.
+HEADER_CONCURRENCY = 128
 
 
 #: Range requests for a study's run of the guidance zip: their size, and how
@@ -68,8 +69,12 @@ def archive_store(archive: str):
     thousands of directories: resolving each PNG on its own would open as many
     connection pools. Resolving a file at the archive's root gives the store
     for the root, and every key below it.
+
+    The store is patient: S3 answers a burst of header reads with 503
+    SlowDown, and object_store's default backoff spends its ten retries in
+    two seconds, failing the study.
     """
-    store, _ = store_and_key(archive + METADATA_CSV)
+    store, _ = store_and_key(archive + METADATA_CSV, patient=True)
     return store
 
 
