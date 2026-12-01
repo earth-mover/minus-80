@@ -11,6 +11,7 @@ dependencies = [
     "minus-80[zip]",
     "pandas>=2.2",
     "pillow>=11",
+    "pyiceberg>=0.9",
     "safetensors>=0.4",
 ]
 

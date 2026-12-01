@@ -8,6 +8,7 @@ import icechunk
 import ingest
 import numpy as np
 import pytest
+import tables
 import verify
 import zarr
 
@@ -106,6 +107,19 @@ def test_channel_images_are_valid_ome_images_on_one_image_axis(store):
 
 def test_every_channel_image_passes_the_ome_gates(store):
     assert run_gates(store, GATES, {"version": "0.6", "sample": 0}) == 0
+
+
+def test_catalog_rows_point_at_each_images_pixels_and_cells(store, index):
+    rows = tables.index_rows(store, "SNAPSHOT").to_pylist()
+    assert len(rows) == len(index)
+    starts = store["cells/image_start"][:]
+    for i, row in enumerate(rows):
+        assert row["index_row"] == i and row["snapshot"] == "SNAPSHOT"
+        assert len(row["arrays"]) == row["n_channels"]
+        for path in row["arrays"]:
+            assert store[path].shape[1:] == (row["height"], row["width"])
+            assert row["row"] < store[path].shape[0]
+        assert (row["cells_start"], row["cells_end"]) == (starts[i], starts[i + 1])
 
 
 def test_sizes_come_from_the_png_and_fov_is_normalized(index):
