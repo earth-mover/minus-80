@@ -11,6 +11,8 @@ import pytest
 import verify
 import zarr
 
+from minus80.ome.verify import GATES, run_gates
+
 
 @pytest.fixture(scope="module")
 def archive(tmp_path_factory):
@@ -39,10 +41,9 @@ def index(store):
     return verify.load_index(store)
 
 
-def test_verify_passes(archive, built):
-    url, _ = archive
+def test_verify_passes(built):
     repo, work = built
-    failures = verify.verify(repo, "main", url, work, verify.CHECKS)
+    failures = verify.verify(repo, "main", work, verify.CHECKS)
     assert failures == {check: [] for check in verify.CHECKS}
 
 
@@ -101,6 +102,10 @@ def test_channel_images_are_valid_ome_images_on_one_image_axis(store):
         assert dict(image.attrs)["annotations"]["channel_type"] == kind
     assert sorted(dict(store["OME"].attrs)["ome"]["series"])[:2] == ["idr0001/24x20_ch1-2/ch1",
                                                                      "idr0001/24x20_ch1-2/ch2"]
+
+
+def test_every_channel_image_passes_the_ome_gates(store):
+    assert run_gates(store, GATES, {"version": "0.6", "sample": 0}) == 0
 
 
 def test_sizes_come_from_the_png_and_fov_is_normalized(index):
@@ -163,5 +168,5 @@ def test_a_sample_holds_the_first_images_of_each_study_and_verifies(archive, tmp
     for study in fixture.STUDIES:
         expected = sorted(i[0] for i in fixture.IMAGES[study])[:2]
         assert sorted(index.loc[index["study"] == study, "image_id"]) == expected
-    failures = verify.verify(repo, "main", url, work, verify.CHECKS)
+    failures = verify.verify(repo, "main", work, verify.CHECKS)
     assert failures == {check: [] for check in verify.CHECKS}
