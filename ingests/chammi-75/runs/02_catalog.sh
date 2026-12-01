@@ -4,8 +4,9 @@
 # from main of earthmover-biology/chammi-75. Runs from a laptop: it reads
 # index/ and cells/ from Arraylake and writes about two million rows.
 #
-# Not yet run. When it runs, record here the UTC start and end, the commit
-# it ran from, the snapshot the rows describe and the rows read back.
+# Ran 2026-12-01, 19:41 to 19:42 UTC, from commit 1cb2518. The root's tables
+# attribute was committed to main as KZD7DCMA3FZ1STMWEWYG, and 2,065,604 rows
+# of 41 columns describing that snapshot were written and read back.
 set -euo pipefail
 : "${ARRAYLAKE_TOKEN:?set ARRAYLAKE_TOKEN to a token with write on the repo and the namespace}"
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
