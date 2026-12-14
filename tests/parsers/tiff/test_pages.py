@@ -1,5 +1,6 @@
 """Levels of TIFFs written by tifffile, read back through Icechunk, compared with tifffile's decode."""
 
+import imagecodecs
 import numpy as np
 import pytest
 import tifffile
@@ -79,6 +80,53 @@ def test_empty_tiles_are_missing_chunks(tmp_path):
     arr = _levels(path)["0"]
     assert sorted(arr.manifest.dict()) == ["0.0", "1.0"]
     np.testing.assert_array_equal(_roundtrip(tmp_path, path, {"0": arr})["0"][:], tifffile.imread(path))
+
+
+def _ndpi(path, image, tile_width):
+    """A one-page NDPI: one JPEG with a restart marker after every ``tile_width`` pixels of each MCU row.
+
+    libjpeg can't be asked for restart markers through imagecodecs, so each restart interval is
+    encoded as its own JPEG and the entropy-coded segments are joined with RST markers. That is
+    what a restart does: the DC predictors reset and the bits are padded to a byte. The tables
+    are libjpeg's defaults, the same in every piece. McuStarts holds where each interval starts,
+    counted from the start of the strip, as Hamamatsu writes it. tifffile takes a file named
+    .ndpi to use NDPI's 64-bit offsets, which it cannot write, so the fixture is named .tif;
+    the page's NDPI tags are what make tifffile split it at McuStarts.
+    """
+    height, width, _ = image.shape
+    pieces = [imagecodecs.jpeg8_encode(image[y:y + 8, x:x + tile_width], level=90, subsampling="444")
+              for y in range(0, height, 8) for x in range(0, width, tile_width)]
+    sos = pieces[0].index(b"\xff\xda")
+    header_end = sos + 2 + int.from_bytes(pieces[0][sos + 2:sos + 4], "big")
+    sof = pieces[0].index(b"\xff\xc0")
+    header = bytearray(pieces[0][:header_end])
+    header[sof + 5:sof + 9] = height.to_bytes(2, "big") + width.to_bytes(2, "big")
+    restart = b"\xff\xdd\x00\x04" + (tile_width // 8).to_bytes(2, "big")
+    jpeg, starts = bytearray(header[:sof] + restart + header[sof:]), []
+    for i, piece in enumerate(pieces):
+        if i:
+            jpeg += bytes([0xFF, 0xD0 + (i - 1) % 8])
+        starts.append(len(jpeg))
+        jpeg += piece[piece.index(b"\xff\xda") + header_end - sos:-2]
+    jpeg += b"\xff\xd9"
+    tifffile.imwrite(path, iter([bytes(jpeg)]), shape=image.shape, dtype=np.uint8, compression="jpeg",
+                     photometric="ycbcr", subsampling=(1, 1), rowsperstrip=height,
+                     extratags=[(271, "s", 0, "Hamamatsu", True), (65420, "I", 1, 1, True),
+                                (65426, "I", len(starts), starts, True)])
+
+
+def test_ndpi_restart_interval_tiles_read_back(tmp_path):
+    path = tmp_path / "ndpi.tif"
+    _ndpi(path, _picture((48, 256, 3)), tile_width=64)
+    with tifffile.TiffFile(path) as tf:
+        page = tf.pages[0]
+        assert page.is_ndpi and page.jpegheader is not None
+        assert (page.tilelength, page.tilewidth) == (8, 64)
+        want = tf.asarray()
+    arr = _levels(path)["0"]
+    assert arr.metadata.chunks == (3, 8, 64)
+    got = _roundtrip(tmp_path, path, {"0": arr})["0"][:]
+    np.testing.assert_array_equal(got, np.moveaxis(want, -1, 0))
 
 
 def test_single_strip_is_one_chunk(tmp_path):
