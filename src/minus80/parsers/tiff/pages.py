@@ -11,9 +11,10 @@ store written from this reads with icechunk, zarr, imagecodecs and
 imagecodecs-zarr installed and nothing else.
 
 Only the combinations that have been checked tile for tile against tifffile's
-own decode are accepted: JPEG (with or without ``JPEGTables``, RGB or YCbCr),
-LZW and uncompressed, single-sample or interleaved three-sample, no predictor.
-Anything else raises, rather than writing references that decode wrong.
+own decode are accepted: JPEG (with or without ``JPEGTables``, RGB or YCbCr,
+NDPI's restart-interval tiles included), LZW and uncompressed, single-sample or
+interleaved three-sample, no predictor. Anything else raises, rather than
+writing references that decode wrong.
 """
 
 from __future__ import annotations
@@ -51,6 +52,12 @@ def page_codecs(page: tifffile.TiffPage, *, leading: int = 0) -> list[dict]:
     JPEG's colour handling is tifffile's: the JPEG and output colour spaces come
     from ``jpeg_decode_colorspace``, the function tifffile's own decoder calls,
     so an RGB JPEG without a JFIF marker is not mistaken for YCbCr.
+
+    An NDPI page is one JPEG with restart markers. tifffile turns its McuStarts
+    tag into tile offsets, so each tile is one restart interval with no header
+    of its own, and keeps the header patched to one tile's size in
+    ``jpegheader``, which its decoder passes as ``header``. The codec gets the
+    same header; on any other page it is None.
     """
     if page.predictor != 1:
         raise NotImplementedError(f"page {page.index}: predictor {page.predictor!r}")
@@ -61,7 +68,8 @@ def page_codecs(page: tifffile.TiffPage, *, leading: int = 0) -> list[dict]:
     if page.compression == _JPEG:
         colorspace, outcolorspace = jpeg_decode_colorspace(
             page.photometric, page.planarconfig, page.extrasamples, page.is_jfif)
-        jpeg = Jpeg(tables=page.jpegtables, bitspersample=page.bitspersample,
+        jpeg = Jpeg(tables=page.jpegtables, header=page.jpegheader,
+                    bitspersample=page.bitspersample,
                     colorspace_jpeg=colorspace, colorspace_data=outcolorspace)
         return head + [jpeg.to_dict()]
     if samples > 1:

@@ -91,7 +91,8 @@ uv run python -m minus80.parsers.tiff.inspect layout s3://bucket/image.ome.tif
 The parser accepts only combinations it has checked tile for tile against
 tifffile's own decode:
 
-- compression: JPEG (with or without `JPEGTables`, RGB or YCbCr), LZW, or none;
+- compression: JPEG (with or without `JPEGTables`, RGB or YCbCr, and NDPI's
+  restart-interval tiles), LZW, or none;
 - samples: one, or three interleaved;
 - no predictor;
 - tiles, or strips that divide the image height evenly.
